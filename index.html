@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Điểm Danh Sinh Trắc Học</title>
+    <style>
+        /* CSS đã được tối ưu và nén gọn */
+        body{font-family:Arial,sans-serif;background-color:#f4f7f9;color:#333;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;}
+        .container{background:#fff;padding:30px;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,0.1);width:90%;max-width:650px;text-align:center;}
+        .interface-panel{padding:20px 0;}
+        .fingerprint-area{margin:40px auto;width:150px;height:150px;border-radius:50%;background-color:#e0f2f1;border:5px solid #009688;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all 0.3s ease;animation:pulse 1.5s infinite alternate;}
+        .fingerprint-area:hover{background-color:#b2dfdb;}
+        .fingerprint-icon{font-size:72px;color:#009688;}
+        .status-message{margin-top:20px;font-size:1.1em;font-weight:bold;color:#607d8b;min-height:25px;}
+        @keyframes pulse{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(0,150,136,0.4);}100%{transform:scale(1.05);box-shadow:0 0 0 10px rgba(0,150,136,0);}}
+        .success-header{color:#4CAF50;font-size:1.8em;margin-bottom:25px;}
+        .info-card{background-color:#f9f9f9;border:1px solid #eee;padding:20px;border-radius:8px;text-align:left;margin-bottom:20px;}
+        .info-card strong{display:inline-block;width:150px;color:#555;}
+        .status-badge{padding:5px 10px;border-radius:5px;font-weight:bold;color:white;}
+        .status-on-time{background-color:#4CAF50;}
+        .status-late{background-color:#F44336;}
+        .config-header,.login-header{color:#3f51b5;font-size:1.8em;margin-bottom:25px;}
+        #login-error{color:#F44336;margin-top:10px;font-weight:bold;min-height:20px;}
+        .form-group{text-align:left;margin-bottom:20px;padding:0 10px;}
+        .form-group label{display:block;font-weight:bold;margin-bottom:5px;color:#555;}
+        .form-group input{width:100%;padding:10px;border:1px solid #ccc;border-radius:4px;box-sizing:border-box;font-size:1em;}
+        .form-actions{margin:20px 0;display:flex;justify-content:flex-end;gap:10px;}
+        .admin-section{margin-top:30px;border-top:2px solid #3f51b5;padding-top:20px;text-align:left;}
+        .admin-section h3{color:#3f51b5;margin-bottom:15px;padding-left:10px;}
+        .form-inline{display:flex;gap:10px;margin-bottom:20px;padding:0 10px;}
+        .form-inline .form-group{flex:1;margin-bottom:0;padding:0;}
+        .form-inline button{align-self:flex-end;white-space:nowrap;}
+        .table-container{max-height:200px;overflow-y:auto;margin-top:15px;border:1px solid #ddd;border-radius:4px;}
+        .data-table{width:100%;border-collapse:collapse;font-size:0.9em;}
+        .data-table th,.data-table td{padding:8px 15px;border-bottom:1st/ddd;text-align:left;}
+        .data-table th{background-color:#f2f2f2;color:#333;position:sticky;top:0;z-index:10;}
+        .status-cell-on-time{color:#4CAF50;font-weight:bold;}
+        .status-cell-late{color:#F44336;font-weight:bold;}
+        .btn{padding:10px 15px;border:none;border-radius:5px;cursor:pointer;font-size:1em;transition:background-color 0.3s ease;}
+        .btn-primary{background-color:#3f51b5;color:white;}
+        .btn-primary:hover{background-color:#303f9f;}
+        .btn-secondary{background-color:#9e9e9e;color:white;}
+        .btn-secondary:hover{background-color:#616161;}
+        .btn-info{background-color:#00bcd4;color:white;}
+        .btn-info:hover{background-color:#0097a7;}
+        .btn-danger{background-color:#f44336;color:white;padding:5px 10px;font-size:0.9em;}
+        .btn-danger:hover{background-color:#d32f2f;}
+        .btn-success{background-color:#4CAF50;color:white;}
+        .btn-success:hover{background-color:#388e3c;}
+        .footer-link{display:block;margin-top:20px;color:#3f51b5;text-decoration:none;font-weight:bold;cursor:pointer;}
+        .lead-text{font-style:italic;color:#777;}
+    </style>
+</head>
+<body>
+    <div id="app-container" class="container">
+        <div id="content-display"></div>
+    </div>
+    <a class="footer-link" onclick="showInterface('login')">⚙️ Quản lý Hệ thống</a>
+    <script>
+        // === 1. HẰNG SỐ & DỮ LIỆU MOCK ===
+        const ADMIN_PASSWORD = '123';
+        let RULE_HOUR = 8;
+        let RULE_MINUTE = 30;
+        let LATE_THRESHOLD_MINUTES = 10;
+        let mockUsers = [
+            { id: 'NV001', name: 'Nguyễn Văn A' },
+            { id: 'NV002', name: 'Trần Thị B' },
+            { id: 'NV003', name: 'Lê Văn C' }
+        ];
+        const mockAttendanceData = [];
+        const contentDisplay = document.getElementById('content-display');
+
+        // === 2. CÁC HÀM TEMPLATE (THÀNH PHẦN GIAO DIỆN) ===
+        function getLoginInterfaceTemplate() {
+            return `
+                <div id="login-interface" class="interface-panel">
+                    <h2 class="login-header">🔐 ĐĂNG NHẬP QUẢN LÝ</h2>
+                    <p class="lead-text">Nhập mật khẩu để truy cập hệ thống cấu hình. (Mật khẩu: ${ADMIN_PASSWORD})</p>
+                    <div class="form-group">
+                        <label for="admin-password">Mật khẩu</label>
+                        <input type="password" id="admin-password" placeholder="Nhập mật khẩu" onkeyup="if(event.keyCode == 13) checkPassword()">
+                    </div>
+                    <div id="login-error"></div>
+                    <div class="form-actions" style="justify-content: center;">
+                        <button class="btn btn-primary" onclick="checkPassword()">Đăng nhập</button>
+                        <button class="btn btn-secondary" onclick="showInterface('scan')">Thoát</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getScanInterfaceTemplate() {
+            const currentStatus = document.getElementById('scan-status') ? document.getElementById('scan-status').textContent : "Đang chờ lệnh quét...";
+            return `
+                <div id="scan-interface" class="interface-panel">
+                    <h1>HỆ THỐNG ĐIỂM DANH SINH TRẮC HỌC</h1>
+                    <p class="lead-text">Vui lòng đặt ngón tay lên máy quét để xác nhận.</p>
+                    <div class="fingerprint-area" onclick="simulateScan()">
+                        <span class="fingerprint-icon">👆</span> 
+                    </div>
+                    <div id="scan-status" class="status-message">${currentStatus}</div>
+                    <button class="btn btn-primary" onclick="simulateScan()">Mô Phỏng Quét (Thử nghiệm)</button>
+                </div>
+            `;
+        }
+        
+        function getInfoInterfaceTemplate(data, status, statusClass, formattedTime, ruleTimeStr) {
+            return `
+                <div id="info-interface" class="interface-panel">
+                    <h2 class="success-header">✅ ĐIỂM DANH THÀNH CÔNG</h2>
+                    <div class="info-card">
+                        <p><strong>Họ và Tên:</strong> <span>${data.name}</span></p>
+                        <p><strong>Mã Nhân Viên:</strong> <span>${data.id}</span></p>
+                        <p><strong>Thời Gian Check-in:</strong> <span>${formattedTime}</span></p>
+                        <p><strong>Thời Gian Quy Định:</strong> <span>${ruleTimeStr}</span></p>
+                        <p><strong>Trạng Thái:</strong> <span class="status-badge ${statusClass}">${status}</span></p>
+                    </div>
+                    <button class="btn btn-secondary" onclick="showInterface('scan')">Quay lại màn hình quét</button>
+                </div>
+            `;
+        }
+
+        function getConfigInterfaceTemplate() {
+            const ruleTimeStr = `${RULE_HOUR.toString().padStart(2, '0')}:${RULE_MINUTE.toString().padStart(2, '0')}`;
+            return `
+                <div id="config-interface" class="interface-panel">
+                    <h2 class="config-header">⚙️ CẤU HÌNH & QUẢN LÝ</h2>
+                    <div class="admin-section">
+                        <h3>⏱️ Cấu Hình Thời Gian</h3>
+                        <div class="form-group">
+                            <label for="rule-time">Thời Gian Bắt Đầu Quy Định (HH:MM)</label>
+                            <input type="time" id="rule-time" value="${ruleTimeStr}">
+                        </div>
+                        <div class="form-group">
+                            <label for="late-threshold">Ngưỡng Chấp Nhận Muộn (phút)</label>
+                            <input type="number" id="late-threshold" value="${LATE_THRESHOLD_MINUTES}" min="0">
+                        </div>
+                        <div class="form-actions" style="justify-content: flex-end; padding: 0 10px;">
+                            <button class="btn btn-primary" onclick="saveConfiguration()">Lưu Cấu Hình Thời Gian</button>
+                        </div>
+                    </div>
+                    <div class="admin-section">
+                        <h3>👥 Quản lý Nhân viên (Vân tay)</h3>
+                        <h4>➕ Tạo Vân tay Mới</h4>
+                        <div class="form-inline">
+                            <div class="form-group">
+                                <label for="new-id">Mã NV</label>
+                                <input type="text" id="new-id" placeholder="VD: NV004">
+                            </div>
+                            <div class="form-group">
+                                <label for="new-name">Họ và Tên</label>
+                                <input type="text" id="new-name" placeholder="VD: Phạm Thị D">
+                            </div>
+                            <button class="btn btn-success" onclick="addNewUser()">Lưu Vân tay</button>
+                        </div>
+                        <h4>✖️ Danh sách Nhân viên (Xóa Vân tay)</h4>
+                        <div class="table-container" id="user-list-container" style="max-height: 250px; padding: 0 10px;">
+                            ${getUserTableTemplate(mockUsers)}
+                        </div>
+                    </div>
+                    <div class="admin-section">
+                        <h3>📝 Lịch Sử Điểm Danh</h3>
+                        <div style="text-align: right; padding-right: 10px;">
+                            <button class="btn btn-info" onclick="loadAttendanceData()">Tải Dữ Liệu Hôm Nay</button>
+                        </div>
+                        <div class="table-container" id="attendance-table-container">
+                            ${getAttendanceTableTemplate(mockAttendanceData)}
+                        </div>
+                    </div>
+                    <div class="form-actions" style="justify-content: center; border-top: 1px solid #ccc; margin-top: 20px; padding-top: 20px;">
+                        <button class="btn btn-secondary" onclick="showInterface('scan')">Thoát/Quay lại Quét</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getUserTableTemplate(data) {
+            let tbodyContent = '';
+            if (data.length === 0) {
+                tbodyContent = '<tr><td colspan="3" style="text-align: center; color: #777;">Chưa có nhân viên nào trong hệ thống.</td></tr>';
+            } else {
+                data.forEach(user => {
+                    tbodyContent += `
+                        <tr>
+                            <td>${user.id}</td>
+                            <td>${user.name}</td>
+                            <td><button class="btn btn-danger" onclick="deleteUser('${user.id}')">Xóa</button></td>
+                        </tr>
+                    `;
+                });
+            }
+            return `
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 25%;">Mã NV (Vân tay)</th>
+                            <th style="width: 55%;">Họ Tên</th>
+                            <th style="width: 20%; text-align: center;">Hành động</th>
+                        </tr>
+                    </thead>
+                    <tbody>${tbodyContent}</tbody>
+                </table>
+            `;
+        }
+
+        function getAttendanceTableTemplate(data) {
+            let tbodyContent = '';
+            if (data.length === 0) {
+                tbodyContent = '<tr><td colspan="4" style="text-align: center; color: #777;">Chưa có dữ liệu điểm danh nào.</td></tr>';
+            } else {
+                data.forEach(record => {
+                    const statusClass = (record.status === 'Đi muộn') ? 'status-cell-late' : 'status-cell-on-time';
+                    tbodyContent += `
+                        <tr>
+                            <td>${record.id}</td>
+                            <td>${record.name}</td>
+                            <td>${record.time}</td>
+                            <td><span class="${statusClass}">${record.status}</span></td>
+                        </tr>
+                    `;
+                });
+            }
+            return `
+                <table id="attendance-list" class="data-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 20%;">Mã NV</th>
+                            <th style="width: 35%;">Họ Tên</th>
+                            <th style="width: 30%;">Thời Gian</th>
+                            <th style="width: 15%;">Trạng Thái</th>
+                        </tr>
+                    </thead>
+                    <tbody>${tbodyContent}</tbody>
+                </table>
+            `;
+        }
+
+        // === 3. LOGIC XỬ LÝ CHÍNH ===
+        function checkPassword() {
+            const passwordInput = document.getElementById('admin-password');
+            const errorDiv = document.getElementById('login-error');
+            if (!passwordInput || !errorDiv) return;
+            if (passwordInput.value === ADMIN_PASSWORD) {
+                errorDiv.textContent = '';
+                showInterface('config'); 
+            } else {
+                errorDiv.textContent = 'Mật khẩu không chính xác. Vui lòng thử lại.';
+                passwordInput.value = ''; 
+            }
+        }
+
+        function showInterface(interfaceId) {
+            let template = '';
+            switch (interfaceId) {
+                case 'scan':
+                    template = getScanInterfaceTemplate();
+                    break;
+                case 'login':
+                    template = getLoginInterfaceTemplate();
+                    break;
+                case 'config':
+                    template = getConfigInterfaceTemplate();
+                    break;
+                default:
+                    return; 
+            }
+            if (template) {
+                contentDisplay.innerHTML = template;
+            }
+        }
+
+        function simulateScan() {
+            if (mockUsers.length === 0) {
+                const statusDiv = document.getElementById('scan-status');
+                if (statusDiv) {
+                    statusDiv.textContent = "Lỗi: Không có nhân viên nào trong hệ thống! Vui lòng thêm nhân viên mới.";
+                    statusDiv.style.color = "#F44336";
+                }
+                return;
+            }
+
+            const statusDiv = document.getElementById('scan-status');
+            if (statusDiv) {
+                statusDiv.textContent = "Đang quét... Vui lòng chờ...";
+                statusDiv.style.color = "#FF9800";
+            }
+            
+            setTimeout(() => {
+                const randomIndex = Math.floor(Math.random() * mockUsers.length);
+                const scannedUser = mockUsers[randomIndex];
+
+                // --- ĐÃ SỬA: Lấy thời gian thực tế ngay khi quét ---
+                const now = new Date();
+                // ----------------------------------------------------
+                
+                processCheckin(scannedUser, now);
+            }, 1500);
+        }
+
+        function processCheckin(userData, checkinTime) {
+            // 1. TÍNH TOÁN TRẠNG THÁI 
+            const ruleTime = new Date(checkinTime); // Dùng ngày tháng hiện tại để so sánh
+            ruleTime.setHours(RULE_HOUR);
+            ruleTime.setMinutes(RULE_MINUTE + LATE_THRESHOLD_MINUTES);
+            ruleTime.setSeconds(59);
+
+            const checkinDate = new Date(checkinTime);
+            
+            let status = '';
+            let statusClass = '';
+
+            if (checkinDate.getTime() <= ruleTime.getTime()) {
+                status = 'Đúng giờ';
+                statusClass = 'status-on-time';
+            } else {
+                status = 'Đi muộn';
+                statusClass = 'status-late';
+            }
+            
+            // 2. ĐỊNH DẠNG DỮ LIỆU
+            const formattedTime = checkinDate.toLocaleTimeString('vi-VN');
+            const ruleTimeStr = `${RULE_HOUR.toString().padStart(2, '0')}:${RULE_MINUTE.toString().padStart(2, '0')}`;
+
+            // 3. CẬP NHẬT DỮ LIỆU MOCK (Lịch sử)
+            mockAttendanceData.push({
+                id: userData.id,
+                name: userData.name,
+                time: formattedTime,
+                status: status
+            });
+
+            // 4. HIỂN THỊ GIAO DIỆN KẾT QUẢ
+            const infoHtml = getInfoInterfaceTemplate(userData, status, statusClass, formattedTime, ruleTimeStr);
+            contentDisplay.innerHTML = infoHtml;
+            
+            // 5. TỰ ĐỘNG QUAY LẠI MÀN HÌNH QUÉT SAU VÀI GIÂY
+            setTimeout(() => {
+                showInterface('scan');
+            }, 4000);
+        }
+
+        // --- LOGIC QUẢN LÝ THỜI GIAN ---
+        function saveConfiguration() {
+            const timeInput = document.getElementById('rule-time');
+            const thresholdInput = document.getElementById('late-threshold');
+            
+            if (!timeInput || !thresholdInput) {
+                alert("Lỗi: Không tìm thấy các trường nhập liệu.");
+                return;
+            }
+
+            const [newHour, newMinute] = timeInput.value.split(':').map(Number);
+            const newThreshold = parseInt(thresholdInput.value);
+
+            if (isNaN(newHour) || isNaN(newMinute) || isNaN(newThreshold) || newThreshold < 0) {
+                alert("Lỗi: Dữ liệu nhập không hợp lệ.");
+                return;
+            }
+
+            RULE_HOUR = newHour;
+            RULE_MINUTE = newMinute;
+            LATE_THRESHOLD_MINUTES = newThreshold;
+
+            alert(`✅ Cấu hình thời gian đã được lưu thành công! - Giờ quy định mới: ${RULE_HOUR.toString().padStart(2, '0')}:${RULE_MINUTE.toString().padStart(2, '0')} - Ngưỡng muộn mới: ${LATE_THRESHOLD_MINUTES} phút.`);
+        }
+
+        function loadAttendanceData() {
+            const tableContainer = document.getElementById('attendance-table-container');
+            
+            if (tableContainer) {
+                tableContainer.innerHTML = getAttendanceTableTemplate(mockAttendanceData);
+                alert(`Đã tải thành công ${mockAttendanceData.length} bản ghi điểm danh hôm nay.`);
+            } else {
+                alert("Lỗi: Không tìm thấy khu vực hiển thị bảng.");
+            }
+        }
+
+        // --- LOGIC QUẢN LÝ NHÂN VIÊN/VÂN TAY ---
+        function addNewUser() {
+            const idInput = document.getElementById('new-id');
+            const nameInput = document.getElementById('new-name');
+            
+            const newId = idInput.value.trim().toUpperCase();
+            const newName = nameInput.value.trim();
+
+            if (!newId || !newName) {
+                alert("Vui lòng nhập đầy đủ Mã NV và Họ và Tên.");
+                return;
+            }
+
+            if (mockUsers.some(user => user.id === newId)) {
+                alert(`Lỗi: Mã nhân viên "${newId}" đã tồn tại trong hệ thống. (Mô phỏng vân tay đã được đăng ký)`);
+                return;
+            }
+
+            mockUsers.push({ id: newId, name: newName });
+            
+            alert(`✅ Đã thêm vân tay mới thành công cho: ${newName} (${newId})`);
+            
+            updateUserListDisplay();
+            idInput.value = '';
+            nameInput.value = '';
+        }
+
+        function deleteUser(userId) {
+            const userToDelete = mockUsers.find(user => user.id === userId);
+            if (!userToDelete) {
+                alert(`Lỗi: Không tìm thấy nhân viên có Mã NV ${userId}.`);
+                return;
+            }
+            
+            if (confirm(`Bạn có chắc chắn muốn XÓA vân tay của nhân viên ${userToDelete.name} (${userId}) không? Hành động này không thể hoàn tác.`)) {
+                mockUsers = mockUsers.filter(user => user.id !== userId);
+                alert(`🗑️ Đã xóa vân tay của ${userToDelete.name} (${userId}) thành công.`);
+                updateUserListDisplay();
+            }
+        }
+        
+        function updateUserListDisplay() {
+            const userListContainer = document.getElementById('user-list-container');
+            if (userListContainer) {
+                userListContainer.innerHTML = getUserTableTemplate(mockUsers);
+            }
+        }
+
+        // === KHỞI ĐỘNG ỨNG DỤNG ===
+        document.addEventListener('DOMContentLoaded', () => {
+            showInterface('scan');
+        });
+    </script>
+</body>
+</html>
